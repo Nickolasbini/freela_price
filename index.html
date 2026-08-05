@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FreelaPrice — Gestão de Propostas</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800">
+<div id="app"></div>
+
+<script>
+const { createApp, ref, reactive, computed } = Vue;
+
+const App = {
+  template: `
+  <div class="max-w-6xl mx-auto p-4 md:p-8">
+
+    <!-- HEADER -->
+    <header class="mb-8">
+      <h1 class="text-3xl md:text-4xl font-bold text-slate-800">FreelaPrice</h1>
+      <p class="text-slate-500 mt-1">Gestão de propostas para freelancers</p>
+    </header>
+
+    <!-- DASHBOARD -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4 mb-8">
+      <div class="bg-white rounded-2xl shadow-sm p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wide">Propostas</p>
+        <p class="text-2xl font-bold text-slate-800">{{ dashboard.total }}</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wide">Aprovadas</p>
+        <p class="text-2xl font-bold text-emerald-600">{{ dashboard.aprovadas }}</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wide">Taxa de aprovação</p>
+        <p class="text-2xl font-bold text-blue-600">{{ dashboard.taxaAprovacao }}%</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wide">Total aprovado</p>
+        <p class="text-2xl font-bold text-slate-800">{{ formatBRL(dashboard.valorAprovado) }}</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wide">Valor médio</p>
+        <p class="text-2xl font-bold text-slate-800">{{ formatBRL(dashboard.valorMedio) }}</p>
+      </div>
+    </section>
+
+    <div class="grid md:grid-cols-3 gap-6">
+
+      <!-- FORM COLUMN -->
+      <div class="md:col-span-1">
+        <div class="bg-white rounded-2xl shadow-sm p-5 sticky top-4">
+          <h2 class="text-lg font-semibold mb-4 text-slate-800">Nova proposta</h2>
+
+          <!-- CLIENTE -->
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-slate-600 mb-1">Cliente</label>
+            <select v-model="form.clienteId" @change="onClienteChange"
+              class="w-full border rounded-lg px-3 py-2 text-sm"
+              :class="errors.cliente ? 'border-red-400' : 'border-slate-300'">
+              <option value="">Selecione um cliente</option>
+              <option v-for="c in clientes" :key="c.id" :value="c.id">{{ c.nome }}</option>
+              <option value="novo">+ Cadastrar novo cliente</option>
+            </select>
+            <p v-if="errors.cliente" class="text-xs text-red-500 mt-1">{{ errors.cliente }}</p>
+          </div>
+
+          <!-- NOVO CLIENTE -->
+          <div v-if="form.clienteId === 'novo'" class="mb-4 border border-blue-200 bg-blue-50 rounded-lg p-3 space-y-2">
+            <input v-model="novoCliente.nome" placeholder="Nome do cliente"
+              class="w-full border rounded-lg px-3 py-2 text-sm border-slate-300">
+            <input v-model="novoCliente.email" placeholder="E-mail"
+              class="w-full border rounded-lg px-3 py-2 text-sm border-slate-300">
+            <input v-model="novoCliente.telefone" placeholder="Telefone"
+              class="w-full border rounded-lg px-3 py-2 text-sm border-slate-300">
+            <p v-if="errors.novoCliente" class="text-xs text-red-500">{{ errors.novoCliente }}</p>
+          </div>
+
+          <!-- ITENS -->
+          <div class="mb-2">
+            <label class="block text-sm font-medium text-slate-600 mb-1">Itens de serviço</label>
+            <div v-for="(item, idx) in form.itens" :key="item._id"
+              class="border border-slate-200 rounded-lg p-3 mb-2 relative">
+              <button @click="removerItem(idx)" type="button"
+                class="absolute top-2 right-2 text-red-400 hover:text-red-600 text-xs"
+                v-if="form.itens.length > 1">✕</button>
+              <input v-model="item.descricao" placeholder="Descrição do serviço"
+                class="w-full border rounded-lg px-3 py-2 text-sm mb-2 border-slate-300 mt-5">
+              <div class="grid grid-cols-2 gap-2">
+                <input v-model.number="item.horas" type="number" min="0" step="0.5" placeholder="Horas"
+                  class="w-full border rounded-lg px-3 py-2 text-sm border-slate-300">
+                <input v-model.number="item.valorHora" type="number" min="0" step="1" placeholder="R$/hora"
+                  class="w-full border rounded-lg px-3 py-2 text-sm border-slate-300">
+              </div>
+              <p class="text-xs text-slate-500 mt-1">
+                Subtotal: <span class="font-semibold text-slate-700">{{ formatBRL(subtotalItem(item)) }}</span>
+              </p>
+            </div>
+            <p v-if="errors.itens" class="text-xs text-red-500 mb-2">{{ errors.itens }}</p>
+            <button @click="adicionarItem" type="button"
+              class="w-full text-sm text-blue-600 border border-blue-200 rounded-lg py-2 hover:bg-blue-50 transition">
+              + Adicionar item
+            </button>
+          </div>
+
+          <!-- URGENCIA -->
+          <div class="mb-4 mt-4">
+            <label class="block text-sm font-medium text-slate-600 mb-1">Urgência</label>
+            <select v-model="form.urgencia" class="w-full border rounded-lg px-3 py-2 text-sm border-slate-300">
+              <option value="normal">Normal (0%)</option>
+              <option value="urgente">Urgente (+15%)</option>
+              <option value="muito_urgente">Muito urgente (+30%)</option>
+            </select>
+          </div>
+
+          <!-- DESCONTO -->
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-slate-600 mb-1">Desconto (%)</label>
+            <input v-model.number="form.desconto" type="number" min="0" max="100" step="1" placeholder="0"
+              class="w-full border rounded-lg px-3 py-2 text-sm"
+              :class="errors.desconto ? 'border-red-400' : 'border-slate-300'">
+            <p v-if="errors.desconto" class="text-xs text-red-500 mt-1">{{ errors.desconto }}</p>
+          </div>
+
+          <!-- RESUMO -->
+          <div class="bg-slate-50 rounded-lg p-3 text-sm space-y-1 mb-4">
+            <div class="flex justify-between"><span class="text-slate-500">Subtotal</span><span>{{ formatBRL(resumoForm.subtotal) }}</span></div>
+            <div class="flex justify-between" v-if="resumoForm.valorUrgencia > 0">
+              <span class="text-slate-500">Taxa urgência ({{ resumoForm.percentUrgencia }}%)</span>
+              <span class="text-amber-600">+ {{ formatBRL(resumoForm.valorUrgencia) }}</span>
+            </div>
+            <div class="flex justify-between" v-if="resumoForm.valorDesconto > 0">
+              <span class="text-slate-500">Desconto ({{ form.desconto || 0 }}%)</span>
+              <span class="text-emerald-600">- {{ formatBRL(resumoForm.valorDesconto) }}</span>
+            </div>
+            <div class="flex justify-between font-bold text-slate-800 pt-1 border-t border-slate-200">
+              <span>Total</span><span>{{ formatBRL(resumoForm.total) }}</span>
+            </div>
+          </div>
+
+          <button @click="criarProposta"
+            class="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg py-2.5 font-medium transition">
+            Criar proposta
+          </button>
+        </div>
+      </div>
+
+      <!-- LISTA COLUMN -->
+      <div class="md:col-span-2">
+        <div class="bg-white rounded-2xl shadow-sm p-5 mb-4 flex flex-col md:flex-row gap-3">
+          <input v-model="busca" placeholder="Buscar por nome do cliente..."
+            class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          <select v-model="filtroStatus" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="">Todos os status</option>
+            <option value="rascunho">Rascunho</option>
+            <option value="enviada">Enviada</option>
+            <option value="aprovada">Aprovada</option>
+            <option value="rejeitada">Rejeitada</option>
+          </select>
+        </div>
+
+        <div v-if="propostasFiltradas.length === 0" class="text-center text-slate-400 py-16">
+          Nenhuma proposta encontrada.
+        </div>
+
+        <div v-for="p in propostasFiltradas" :key="p.id"
+          class="bg-white rounded-2xl shadow-sm p-5 mb-4">
+          <div class="flex justify-between items-start mb-2 gap-2">
+            <div>
+              <h3 class="font-semibold text-slate-800">{{ p.clienteNome }}</h3>
+              <p class="text-xs text-slate-400">{{ p.clienteEmail }} · {{ p.clienteTelefone }}</p>
+            </div>
+            <span class="text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap"
+              :class="statusBadge(p.status)">
+              {{ statusLabel(p.status) }}
+            </span>
+          </div>
+
+          <ul class="text-sm text-slate-600 mb-2 space-y-0.5">
+            <li v-for="it in p.itens" :key="it._id" class="flex justify-between">
+              <span>{{ it.descricao }} ({{ it.horas }}h x {{ formatBRL(it.valorHora) }})</span>
+              <span class="font-medium">{{ formatBRL(subtotalItem(it)) }}</span>
+            </li>
+          </ul>
+
+          <div class="text-sm text-slate-500 space-y-0.5 border-t border-slate-100 pt-2 mb-3">
+            <div class="flex justify-between"><span>Subtotal</span><span>{{ formatBRL(p.resumo.subtotal) }}</span></div>
+            <div class="flex justify-between" v-if="p.resumo.valorUrgencia > 0">
+              <span>Urgência ({{ p.resumo.percentUrgencia }}%)</span><span class="text-amber-600">+ {{ formatBRL(p.resumo.valorUrgencia) }}</span>
+            </div>
+            <div class="flex justify-between" v-if="p.resumo.valorDesconto > 0">
+              <span>Desconto ({{ p.desconto }}%)</span><span class="text-emerald-600">- {{ formatBRL(p.resumo.valorDesconto) }}</span>
+            </div>
+            <div class="flex justify-between font-bold text-slate-800">
+              <span>Total</span><span>{{ formatBRL(p.resumo.total) }}</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select v-model="p.status"
+              class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs">
+              <option value="rascunho">Rascunho</option>
+              <option value="enviada">Enviada</option>
+              <option value="aprovada">Aprovada</option>
+              <option value="rejeitada">Rejeitada</option>
+            </select>
+            <button @click="copiarTexto(p)"
+              class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg px-3 py-1.5 transition">
+              📋 Copiar texto WhatsApp
+            </button>
+            <span v-if="copiadoId === p.id" class="text-xs text-emerald-600">Copiado!</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  `,
+  setup() {
+    // ---------- CLIENTES ----------
+    const clientes = reactive([
+      { id: 1, nome: 'Ana Souza', email: 'ana@email.com', telefone: '(11) 99999-0001' },
+      { id: 2, nome: 'Carlos Lima', email: 'carlos@email.com', telefone: '(21) 98888-0002' },
+    ]);
+
+    const novoCliente = reactive({ nome: '', email: '', telefone: '' });
+
+    // ---------- FORM DE PROPOSTA ----------
+    let itemSeq = 0;
+    const criarItemVazio = () => ({ _id: ++itemSeq, descricao: '', horas: null, valorHora: null });
+
+    const form = reactive({
+      clienteId: '',
+      itens: [criarItemVazio()],
+      urgencia: 'normal',
+      desconto: 0,
+    });
+
+    const errors = reactive({ cliente: '', novoCliente: '', itens: '', desconto: '' });
+
+    function onClienteChange() {
+      errors.cliente = '';
+    }
+
+    function adicionarItem() {
+      form.itens.push(criarItemVazio());
+    }
+
+    function removerItem(idx) {
+      form.itens.splice(idx, 1);
+    }
+
+    // Subtotal de um item = horas * valor/hora
+    function subtotalItem(item) {
+      const horas = Number(item.horas) || 0;
+      const valorHora = Number(item.valorHora) || 0;
+      return horas * valorHora;
+    }
+
+    // Mapa de percentuais de urgência
+    const URGENCIA_PERCENT = { normal: 0, urgente: 15, muito_urgente: 30 };
+
+    // Calcula o resumo financeiro (subtotal, urgência, desconto, total) a partir
+    // de uma lista de itens + urgência + desconto. Usado tanto no form quanto
+    // ao "congelar" uma proposta já criada.
+    function calcularResumo(itens, urgencia, desconto) {
+      const subtotal = itens.reduce((soma, it) => soma + subtotalItem(it), 0);
+      const percentUrgencia = URGENCIA_PERCENT[urgencia] || 0;
+      const valorUrgencia = subtotal * (percentUrgencia / 100);
+
+      // Desconto aplicado sobre (subtotal + urgência)
+      const baseComUrgencia = subtotal + valorUrgencia;
+      const percentDesconto = Number(desconto) || 0;
+      const valorDesconto = baseComUrgencia * (percentDesconto / 100);
+
+      const total = baseComUrgencia - valorDesconto;
+
+      return { subtotal, percentUrgencia, valorUrgencia, valorDesconto, total };
+    }
+
+    // Resumo reativo do formulário atual (computed, nunca calculado manualmente)
+    const resumoForm = computed(() =>
+      calcularResumo(form.itens, form.urgencia, form.desconto)
+    );
+
+    // ---------- PROPOSTAS ----------
+    const propostas = reactive([]);
+    let propostaSeq = 0;
+
+    function validarForm() {
+      errors.cliente = '';
+      errors.novoCliente = '';
+      errors.itens = '';
+      errors.desconto = '';
+      let ok = true;
+
+      if (!form.clienteId) {
+        errors.cliente = 'Selecione ou cadastre um cliente.';
+        ok = false;
+      }
+      if (form.clienteId === 'novo' && !novoCliente.nome.trim()) {
+        errors.novoCliente = 'Informe o nome do novo cliente.';
+        ok = false;
+      }
+
+      const itensValidos = form.itens.filter(it =>
+        it.descricao.trim() && Number(it.horas) > 0 && Number(it.valorHora) > 0
+      );
+      if (itensValidos.length === 0) {
+        errors.itens = 'Adicione ao menos um item completo (descrição, horas e valor/hora maiores que zero).';
+        ok = false;
+      }
+      const temNegativo = form.itens.some(it => Number(it.horas) < 0 || Number(it.valorHora) < 0);
+      if (temNegativo) {
+        errors.itens = 'Valores de horas e valor/hora não podem ser negativos.';
+        ok = false;
+      }
+
+      if (Number(form.desconto) < 0 || Number(form.desconto) > 100) {
+        errors.desconto = 'Desconto deve estar entre 0 e 100%.';
+        ok = false;
+      }
+
+      return ok;
+    }
+
+    function criarProposta() {
+      if (!validarForm()) return;
+
+      let cliente;
+      if (form.clienteId === 'novo') {
+        cliente = {
+          id: Date.now(),
+          nome: novoCliente.nome.trim(),
+          email: novoCliente.email.trim(),
+          telefone: novoCliente.telefone.trim(),
+        };
+        clientes.push(cliente);
+      } else {
+        cliente = clientes.find(c => c.id === form.clienteId);
+      }
+
+      const itensValidos = form.itens
+        .filter(it => it.descricao.trim() && Number(it.horas) > 0 && Number(it.valorHora) > 0)
+        .map(it => ({ ...it }));
+
+      const resumo = calcularResumo(itensValidos, form.urgencia, form.desconto);
+
+      propostas.unshift({
+        id: ++propostaSeq,
+        clienteId: cliente.id,
+        clienteNome: cliente.nome,
+        clienteEmail: cliente.email,
+        clienteTelefone: cliente.telefone,
+        itens: itensValidos,
+        urgencia: form.urgencia,
+        desconto: Number(form.desconto) || 0,
+        resumo,
+        status: 'rascunho',
+      });
+
+      // reset do formulário
+      form.clienteId = '';
+      form.itens = [criarItemVazio()];
+      form.urgencia = 'normal';
+      form.desconto = 0;
+      novoCliente.nome = '';
+      novoCliente.email = '';
+      novoCliente.telefone = '';
+    }
+
+    // ---------- BUSCA / FILTRO ----------
+    const busca = ref('');
+    const filtroStatus = ref('');
+
+    const propostasFiltradas = computed(() => {
+      return propostas.filter(p => {
+        const matchBusca = p.clienteNome.toLowerCase().includes(busca.value.toLowerCase());
+        const matchStatus = !filtroStatus.value || p.status === filtroStatus.value;
+        return matchBusca && matchStatus;
+      });
+    });
+
+    // ---------- DASHBOARD (tudo via computed, sem estado duplicado) ----------
+    const dashboard = computed(() => {
+      const total = propostas.length;
+      const aprovadasList = propostas.filter(p => p.status === 'aprovada');
+      const aprovadas = aprovadasList.length;
+      // Taxa de aprovação = aprovadas / total de propostas
+      const taxaAprovacao = total > 0 ? Math.round((aprovadas / total) * 100) : 0;
+      const valorAprovado = aprovadasList.reduce((soma, p) => soma + p.resumo.total, 0);
+      const valorMedio = total > 0
+        ? propostas.reduce((soma, p) => soma + p.resumo.total, 0) / total
+        : 0;
+
+      return { total, aprovadas, taxaAprovacao, valorAprovado, valorMedio };
+    });
+
+    // ---------- STATUS ----------
+    function statusLabel(status) {
+      return { rascunho: 'Rascunho', enviada: 'Enviada', aprovada: 'Aprovada', rejeitada: 'Rejeitada' }[status];
+    }
+    function statusBadge(status) {
+      return {
+        rascunho: 'bg-slate-100 text-slate-600',
+        enviada: 'bg-blue-100 text-blue-600',
+        aprovada: 'bg-emerald-100 text-emerald-600',
+        rejeitada: 'bg-red-100 text-red-600',
+      }[status];
+    }
+
+    // ---------- TEXTO WHATSAPP ----------
+    const copiadoId = ref(null);
+
+    function textoWhatsapp(p) {
+      const linhas = [];
+      linhas.push(`*Proposta - ${p.clienteNome}*`);
+      linhas.push('');
+      linhas.push('*Itens:*');
+      p.itens.forEach(it => {
+        linhas.push(`- ${it.descricao}: ${it.horas}h x ${formatBRL(it.valorHora)} = ${formatBRL(subtotalItem(it))}`);
+      });
+      linhas.push('');
+      linhas.push(`Subtotal: ${formatBRL(p.resumo.subtotal)}`);
+      if (p.resumo.valorUrgencia > 0) {
+        linhas.push(`Taxa de urgência (${p.resumo.percentUrgencia}%): +${formatBRL(p.resumo.valorUrgencia)}`);
+      }
+      if (p.resumo.valorDesconto > 0) {
+        linhas.push(`Desconto (${p.desconto}%): -${formatBRL(p.resumo.valorDesconto)}`);
+      }
+      linhas.push('');
+      linhas.push(`*Valor final: ${formatBRL(p.resumo.total)}*`);
+      return linhas.join('\n');
+    }
+
+    async function copiarTexto(p) {
+      const texto = textoWhatsapp(p);
+      try {
+        await navigator.clipboard.writeText(texto);
+      } catch (e) {
+        // fallback caso clipboard API não esteja disponível
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      copiadoId.value = p.id;
+      setTimeout(() => { copiadoId.value = null; }, 2000);
+    }
+
+    // ---------- FORMATAÇÃO ----------
+    function formatBRL(valor) {
+      return (Number(valor) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    return {
+      clientes, novoCliente, form, errors,
+      onClienteChange, adicionarItem, removerItem, subtotalItem,
+      resumoForm, criarProposta,
+      propostas, busca, filtroStatus, propostasFiltradas,
+      dashboard, statusLabel, statusBadge,
+      copiarTexto, copiadoId, formatBRL,
+    };
+  }
+};
+
+createApp(App).mount('#app');
+</script>
+</body>
+</html>

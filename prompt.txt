@@ -1,0 +1,58 @@
+Quero que você crie um sistema completo em Vue 3 (Composition API, com
+<script setup> ou setup()) usando Tailwind CSS pra estilo, chamado
+FreelaPrice. É um sistema de gestão de propostas para freelancers, mais
+completo que uma calculadora simples.
+
+REQUISITOS FUNCIONAIS:
+
+1. Cadastro de clientes: nome, e-mail e telefone. Deve ser possível
+   selecionar um cliente já cadastrado ao criar uma nova proposta, ou
+   cadastrar um novo direto no formulário.
+
+2. Cada proposta pode ter MÚLTIPLOS itens de serviço (não só um valor
+   único). Cada item tem: descrição, horas estimadas, valor por hora.
+   O sistema deve calcular o subtotal de cada item e o total geral
+   somando todos os itens. Precisa ter um botão "adicionar item" e
+   "remover item" dentro do formulário da proposta.
+
+3. Sobre o total geral, aplicar:
+   - Taxa de urgência: normal (0%), urgente (+15%), muito urgente (+30%).
+   - Desconto opcional em percentual (ex: cliente recorrente, pacote
+     fechado).
+   - Deixar claro no resumo: subtotal, desconto aplicado, taxa de
+     urgência aplicada, e valor final.
+
+4. Cada proposta tem um status: rascunho, enviada, aprovada ou rejeitada.
+   Deve ser possível mudar o status de uma proposta já criada direto na
+   lista (ex: um select ou botões), com uma cor/badge diferente pra cada
+   status.
+
+5. Dashboard no topo da tela mostrando: total de propostas criadas,
+   quantas estão aprovadas, taxa de aprovação (% de aprovadas sobre o
+   total), valor total aprovado (soma só das aprovadas) e valor médio
+   por proposta.
+
+6. Lista de propostas com busca por nome do cliente e filtro por status.
+
+7. Botão em cada proposta pra gerar um texto formatado (pronto pra copiar
+   e enviar por WhatsApp), listando os itens, o desconto se houver, a
+   urgência e o valor final.
+
+8. Validações: não deixar criar proposta sem cliente selecionado, sem
+   pelo menos um item preenchido, ou com valores negativos. Mostrar
+   mensagens de erro claras perto do campo.
+
+9. Visual moderno, cores neutras com destaque azul, cards com sombra
+   suave, totalmente responsivo (funcionar bem também no celular).
+
+REQUISITOS TÉCNICOS:
+- Vue 3 via CDN (global build), Tailwind via CDN, tudo em um único
+  arquivo HTML (script + template), sem nenhuma dependência externa
+  além dessas duas.
+- Usar reactive()/ref() e computed() para os cálculos e métricas do
+  dashboard (nada de estado duplicado ou calculado manualmente fora do
+  computed).
+- Sem localStorage nem backend: tudo guardado em memória enquanto a
+  página estiver aberta.
+- Organize a lógica de forma clara, comentando as partes mais
+  importantes do cálculo (desconto, urgência, taxa de aprovação).
